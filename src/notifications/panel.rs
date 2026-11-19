@@ -96,7 +96,6 @@ impl SimpleComponent for ActionPanel {
         window.set_layer(Layer::Top);
         window.set_anchor(Edge::Top, true);
         window.set_anchor(Edge::Right, true);
-        window.set_anchor(Edge::Bottom, true);
         window.set_margin_all(PANEL_MARGIN);
         window.set_width_request(settings::get_config().notifications.center_width);
 
