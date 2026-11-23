@@ -14,13 +14,6 @@ pub const PANEL_MARGIN: i32 = 8;
 /// Time a full slide between the hidden and shown positions takes.
 const SLIDE_DURATION_US: f64 = 500_000.0;
 
-/// Width of the window that stays on screen while it's slid out.
-///
-/// The compositor stops sending frame callbacks to a layer surface that's
-/// entirely off-screen, which stalls the animation, so a sliver is kept
-/// visible until the window is unmapped.
-const HIDDEN_SLIVER: i32 = 1;
-
 /// Opacity used on alternating frames to force a repaint.
 const REPAINT_OPACITY: f64 = 0.996;
 
@@ -101,12 +94,12 @@ impl PanelSlide {
         self.animate_to(self.hidden_margin());
     }
 
-    /// Right margin that leaves only a sliver of the window on screen.
+    /// Right margin that moves the panel entirely off screen.
     fn hidden_margin(&self) -> f64 {
         // the natural width is known before the window is first allocated
         let (_, natural, ..) = self.window.measure(gtk4::Orientation::Horizontal, -1);
         let width = natural.max(self.window.width());
-        -f64::from(width - HIDDEN_SLIVER)
+        -width as f64
     }
 
     fn animate_to(&self, to: f64) {
