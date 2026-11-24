@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use chrono::Local;
 use gdk4::Monitor;
 use glib::ControlFlow;
-use gtk4::prelude::*;
+use gtk4::{Orientation, prelude::*};
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use relm4::{factory::FactoryVecDeque, prelude::*};
 use slide::{PANEL_MARGIN, PanelSlide};
@@ -103,7 +103,12 @@ impl SimpleComponent for ActionPanel {
             slide: PanelSlide::new(&window),
             window,
             cards: FactoryVecDeque::builder()
-                .launch(gtk4::Box::default())
+                .launch(
+                    gtk4::Box::builder()
+                        .orientation(Orientation::Vertical)
+                        .spacing(8)
+                        .build(),
+                )
                 .forward(sender.input_sender(), |output| match output {
                     NotificationCardOutput::Dismiss(id) => ActionPanelMsg::DismissNotification(id),
                     NotificationCardOutput::Action(action) => {
