@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use chrono::Local;
 use gdk4::Monitor;
 use glib::ControlFlow;
-use gtk4::{Orientation, prelude::*};
+use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use relm4::{factory::FactoryVecDeque, prelude::*};
 use slide::{PANEL_MARGIN, PanelSlide};
@@ -25,29 +25,22 @@ pub struct ActionPanel {
     // stored to keep the monitor object alive for the layer-shell window
     monitor: Monitor,
     visible: bool,
+    has_notifications: bool,
+    cards: FactoryVecDeque<NotificationCard>,
+    slide: PanelSlide,
+    // kept alive so the analog clock keeps drawing
+    clock: Controller<AnalogClock>,
+    clock_timer: Option<glib::SourceId>,
 }
 
 #[derive(Debug)]
 pub enum ActionPanelMsg {
     Toggle,
     DismissAll,
-    // payload is unused; update_view reads directly from the global
+    // payload is unused; the cards are rebuilt directly from the global
     StateUpdate,
     DismissNotification(u32),
     NotificationAction(InvokedAction),
-}
-
-#[derive(Debug)]
-pub struct ActionPanelWidgets {
-    window: gtk4::Window,
-    slide: PanelSlide,
-    cards: FactoryVecDeque<NotificationCard>,
-    panel: gtk4::Box,
-    clock: Controller<AnalogClock>,
-    time_label: gtk4::Label,
-    date_label: gtk4::Label,
-    clear_all_button: gtk4::Button,
-    clock_timer: Option<glib::SourceId>,
 }
 
 /// Formats the current time as a 12-hour clock string (e.g. "2:34 PM").
@@ -61,133 +54,153 @@ fn format_date() -> String {
     Local::now().format("%A, %B %-d, %Y").to_string()
 }
 
+impl ActionPanel {
+    /// Rebuilds the notification cards from the global state, newest first.
+    fn sync_cards(&mut self) {
+        let state = NOTIFICATIONS_STATE.read();
+        self.has_notifications = !state.notifications.is_empty();
+
+        let mut notifications: Vec<&Notification> = state.notifications.values().collect();
+        // timestamps are whole seconds, so ties are broken by id (newer
+        // first)
+        notifications.sort_by_key(|n| Reverse((n.timestamp, n.id)));
+
+        let mut guard = self.cards.guard();
+        guard.clear();
+        for notification in notifications {
+            guard.push_back(notification.clone());
+        }
+    }
+}
+
+#[relm4::component(pub)]
 impl SimpleComponent for ActionPanel {
     type Init = Monitor;
     type Input = ActionPanelMsg;
     type Output = ();
-    type Root = gtk4::Window;
-    type Widgets = ActionPanelWidgets;
 
-    fn init_root() -> Self::Root {
-        gtk4::Window::builder()
-            .title("cadenza action panel")
-            .visible(false)
-            .build()
+    view! {
+        #[root]
+        window = gtk4::Window {
+            set_title: Some("cadenza action panel"),
+            set_visible: false,
+            set_width_request: settings::get_config().notifications.center_width,
+
+            gtk4::Box {
+                set_css_classes: &["action-panel", "background"],
+                set_orientation: gtk4::Orientation::Vertical,
+                set_hexpand: true,
+                set_vexpand: true,
+
+                // horizontal row holding both the analog clock and the
+                // digital clock/date
+                gtk4::Box {
+                    set_orientation: gtk4::Orientation::Horizontal,
+                    set_spacing: 16,
+                    set_margin_bottom: 12,
+
+                    #[local_ref]
+                    clock_widget -> gtk4::DrawingArea {},
+
+                    // vertical stack for the digital time and date
+                    gtk4::Box {
+                        set_orientation: gtk4::Orientation::Vertical,
+                        set_valign: gtk4::Align::Center,
+
+                        #[name(time_label)]
+                        gtk4::Label {
+                            set_label: &format_time(),
+                            set_css_classes: &["big-clock"],
+                            set_halign: gtk4::Align::Start,
+                        },
+
+                        #[name(date_label)]
+                        gtk4::Label {
+                            set_label: &format_date(),
+                            set_css_classes: &["date-label"],
+                            set_halign: gtk4::Align::Start,
+                        },
+                    },
+                },
+
+                gtk4::Button {
+                    set_label: "Clear all",
+                    set_halign: gtk4::Align::End,
+                    #[watch]
+                    set_visible: model.has_notifications,
+                    connect_clicked => ActionPanelMsg::DismissAll,
+                },
+
+                #[local_ref]
+                cards_widget -> gtk4::Box {
+                    set_orientation: gtk4::Orientation::Vertical,
+                    set_spacing: 8,
+                },
+            },
+        }
     }
 
     fn init(
         monitor: Self::Init,
-        window: Self::Root,
+        root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         // subscribe to the global notifications state; payload ignored —
-        // update_view reads directly from the global on each notification
+        // the cards are rebuilt from the global on each notification
         NOTIFICATIONS_STATE.subscribe(sender.input_sender(), |_| ActionPanelMsg::StateUpdate);
 
-        let model = ActionPanel {
+        let cards = FactoryVecDeque::builder()
+            .launch(gtk4::Box::default())
+            .forward(sender.input_sender(), |output| match output {
+                NotificationCardOutput::Dismiss(id) => ActionPanelMsg::DismissNotification(id),
+                NotificationCardOutput::Action(action) => {
+                    ActionPanelMsg::NotificationAction(action)
+                }
+            });
+        let clock = AnalogClock::builder()
+            .launch(settings::get_config().tiles.analog_clock_radius)
+            .detach();
+
+        let mut model = ActionPanel {
+            slide: PanelSlide::new(&root),
             monitor,
             visible: false,
+            has_notifications: false,
+            cards,
+            clock,
+            clock_timer: None,
         };
 
         // set up layer shell properties
-        window.init_layer_shell();
-        window.set_monitor(Some(&model.monitor));
-        window.set_namespace(Some("action-panel"));
-        window.set_layer(Layer::Top);
-        window.set_anchor(Edge::Top, true);
-        window.set_anchor(Edge::Right, true);
-        window.set_margin_all(PANEL_MARGIN);
-        window.set_width_request(settings::get_config().notifications.center_width);
+        root.init_layer_shell();
+        root.set_monitor(Some(&model.monitor));
+        root.set_namespace(Some("action-panel"));
+        root.set_layer(Layer::Top);
+        root.set_anchor(Edge::Top, true);
+        root.set_anchor(Edge::Right, true);
+        root.set_margin_all(PANEL_MARGIN);
 
-        let mut widgets = ActionPanelWidgets {
-            slide: PanelSlide::new(&window),
-            window,
-            cards: FactoryVecDeque::builder()
-                .launch(
-                    gtk4::Box::builder()
-                        .orientation(Orientation::Vertical)
-                        .spacing(8)
-                        .build(),
-                )
-                .forward(sender.input_sender(), |output| match output {
-                    NotificationCardOutput::Dismiss(id) => ActionPanelMsg::DismissNotification(id),
-                    NotificationCardOutput::Action(action) => {
-                        ActionPanelMsg::NotificationAction(action)
-                    }
-                }),
-            panel: gtk4::Box::builder()
-                .css_classes(["action-panel", "background"])
-                .orientation(gtk4::Orientation::Vertical)
-                .hexpand(true)
-                .vexpand(true)
-                .visible(true)
-                .build(),
-            clock: AnalogClock::builder()
-                .launch(settings::get_config().tiles.analog_clock_radius)
-                .detach(),
-            time_label: gtk4::Label::builder()
-                .label(format_time())
-                .css_classes(["big-clock"])
-                .halign(gtk4::Align::Start)
-                .build(),
-            date_label: gtk4::Label::builder()
-                .label(format_date())
-                .css_classes(["date-label"])
-                .halign(gtk4::Align::Start)
-                .build(),
-            clock_timer: None,
-            clear_all_button: gtk4::Button::builder()
-                .label("Clear all")
-                .halign(gtk4::Align::End)
-                .visible(false)
-                .build(),
-        };
-        widgets.clear_all_button.connect_clicked({
-            let sender = sender.clone();
-            move |_| sender.input(ActionPanelMsg::DismissAll)
-        });
-
-        // horizontal row holding both the analog clock and the digital
-        // clock/date
-        let clock_row = gtk4::Box::builder()
-            .orientation(gtk4::Orientation::Horizontal)
-            .spacing(16)
-            .margin_bottom(12)
-            .build();
-
-        // vertical stack for the digital time and date, anchored to the start
-        // (top)
-        let clock_text_box = gtk4::Box::builder()
-            .orientation(gtk4::Orientation::Vertical)
-            .valign(gtk4::Align::Center)
-            .build();
-
-        clock_text_box.append(&widgets.time_label);
-        clock_text_box.append(&widgets.date_label);
-
-        clock_row.append(widgets.clock.widget());
-        clock_row.append(&clock_text_box);
-
-        widgets.panel.append(&clock_row);
-        widgets.panel.append(&widgets.clear_all_button);
-        widgets.panel.append(widgets.cards.widget());
-        widgets.window.set_child(Some(&widgets.panel));
+        let cards_widget = model.cards.widget();
+        let clock_widget = model.clock.widget();
+        let widgets = view_output!();
 
         // update the digital clock and date labels every second; weak refs
         // keep the timer from holding the labels alive
         let time_label = widgets.time_label.downgrade();
         let date_label = widgets.date_label.downgrade();
-        let clock_timer = glib::timeout_add_local(std::time::Duration::from_secs(1), move || {
-            let (Some(time_label), Some(date_label)) = (time_label.upgrade(), date_label.upgrade())
-            else {
-                return ControlFlow::Break;
-            };
-            time_label.set_label(&format_time());
-            date_label.set_label(&format_date());
-            ControlFlow::Continue
-        });
-
-        widgets.clock_timer = Some(clock_timer);
+        model.clock_timer = Some(glib::timeout_add_local(
+            std::time::Duration::from_secs(1),
+            move || {
+                let (Some(time_label), Some(date_label)) =
+                    (time_label.upgrade(), date_label.upgrade())
+                else {
+                    return ControlFlow::Break;
+                };
+                time_label.set_label(&format_time());
+                date_label.set_label(&format_date());
+                ControlFlow::Continue
+            },
+        ));
 
         ComponentParts { model, widgets }
     }
@@ -198,13 +211,18 @@ impl SimpleComponent for ActionPanel {
                 let next = !self.visible;
                 tracing::debug!(visible = next, "notification center toggled");
                 self.visible = next;
+                if next {
+                    self.sync_cards();
+                }
             }
             ActionPanelMsg::DismissAll => {
                 tracing::debug!("notification center dismiss-all triggered");
                 crate::notifications::clear_all();
             }
             ActionPanelMsg::StateUpdate => {
-                // view is rebuilt from the global in update_view
+                if self.visible {
+                    self.sync_cards();
+                }
             }
             ActionPanelMsg::DismissNotification(id) => {
                 tracing::trace!(notification.id = id, "notification dismissed from center");
@@ -221,29 +239,13 @@ impl SimpleComponent for ActionPanel {
         }
     }
 
-    fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
-        if self.visible {
-            let state = NOTIFICATIONS_STATE.read();
-            widgets
-                .clear_all_button
-                .set_visible(!state.notifications.is_empty());
-            let mut notifications: Vec<&Notification> = state.notifications.values().collect();
-            // timestamps are whole seconds, so ties are broken by id (newer
-            // first)
-            notifications.sort_by_key(|n| Reverse((n.timestamp, n.id)));
-
-            let mut guard = widgets.cards.guard();
-            guard.clear();
-            for notification in notifications {
-                guard.push_back(notification.clone());
-            }
-            drop(guard);
-
+    fn post_view() {
+        if model.visible {
             // after the cards are built, so the window is sized for them
-            widgets.slide.slide_in();
+            model.slide.slide_in();
         } else {
             // the window is unmapped once the slide-out finishes
-            widgets.slide.slide_out();
+            model.slide.slide_out();
         }
     }
 
@@ -254,7 +256,7 @@ impl SimpleComponent for ActionPanel {
 
         // the labels are still alive here, so the timer hasn't broken out
         // on its own and removing it can't fail
-        if let Some(clock_timer) = widgets.clock_timer.take() {
+        if let Some(clock_timer) = self.clock_timer.take() {
             clock_timer.remove();
         }
     }
