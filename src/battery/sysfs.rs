@@ -5,6 +5,10 @@ use std::{
 
 use crate::battery::{BatteryCapacity, ChargingStatus};
 
+mod power_supply;
+
+pub use power_supply::is_power_connected;
+
 /// Raw reading from sysfs battery interface.
 #[derive(Debug, Clone)]
 pub struct SysfsReading {

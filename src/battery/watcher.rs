@@ -11,7 +11,7 @@ use crate::{
         READ_INTERVAL_SECONDS,
         alerts::AlertState,
         estimates::PowerModel,
-        sysfs::{SysfsReading, detect_battery_path, read_battery_sysfs},
+        sysfs::{SysfsReading, detect_battery_path, is_power_connected, read_battery_sysfs},
         upower::run_upower_trigger,
     },
     sleep_monitor,
@@ -106,11 +106,24 @@ async fn watch_battery(
 }
 
 /// Feeds the power draw of `reading` to the power model if the battery is
-/// discharging.
+/// discharging on its own.
+///
+/// A battery can drain while plugged in (a weak charger, or a heavy load),
+/// but that draw is lower than what it would see unplugged, so it would skew
+/// the estimate.
 fn record_discharge(power_model: &mut PowerModel, reading: &SysfsReading) {
-    if reading.status == ChargingStatus::Discharging {
-        power_model.update(reading.power_watts, Instant::now());
+    if reading.status != ChargingStatus::Discharging {
+        return;
     }
+
+    // an unknown power source is treated as unplugged, which is the best
+    // guess on systems that don't expose `online`
+    if is_power_connected().unwrap_or(false) {
+        tracing::debug!("skipping power reading while on ac power");
+        return;
+    }
+
+    power_model.update(reading.power_watts, Instant::now());
 }
 
 /// Read the latest battery stats from sysfs, update [`BATTERY_STATE`], and

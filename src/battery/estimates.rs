@@ -41,7 +41,7 @@ struct Averages {
 }
 
 impl PowerModel {
-    /// Records a power reading taken while discharging.
+    /// Records a power reading taken while running on battery.
     ///
     /// `now` is provided as a parameter for testability.
     pub fn update(&mut self, watts: f64, now: Instant) {
