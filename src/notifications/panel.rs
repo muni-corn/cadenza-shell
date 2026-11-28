@@ -97,6 +97,7 @@ impl SimpleComponent for ActionPanel {
                 gtk4::Box {
                     set_orientation: gtk4::Orientation::Horizontal,
                     set_spacing: 16,
+                    set_margin_all: 16,
                     set_margin_bottom: 12,
 
                     #[local_ref]
