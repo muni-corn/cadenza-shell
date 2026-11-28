@@ -178,7 +178,8 @@ impl SimpleComponent for ActionPanel {
         root.set_layer(Layer::Top);
         root.set_anchor(Edge::Top, true);
         root.set_anchor(Edge::Right, true);
-        root.set_margin_all(PANEL_MARGIN);
+        root.set_margin(Edge::Top, PANEL_MARGIN);
+        root.set_margin(Edge::Bottom, PANEL_MARGIN);
 
         let cards_widget = model.cards.widget();
         let clock_widget = model.clock.widget();
