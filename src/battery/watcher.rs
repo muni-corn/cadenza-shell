@@ -11,7 +11,7 @@ use crate::{
         READ_INTERVAL_SECONDS,
         alerts::AlertState,
         estimates::PowerModel,
-        sysfs::{detect_battery_path, read_battery_sysfs},
+        sysfs::{SysfsReading, detect_battery_path, read_battery_sysfs},
         upower::run_upower_trigger,
     },
     sleep_monitor,
@@ -37,9 +37,7 @@ pub async fn start_battery_service() {
         return;
     };
 
-    if reading.status == ChargingStatus::Discharging {
-        power_model.update(reading.power_watts, Instant::now());
-    }
+    record_discharge(&mut power_model, &reading);
     let discharging_time_remaining =
         power_model.time_to_empty(reading.remaining_wh(), reading.capacity_wh());
 
@@ -107,6 +105,14 @@ async fn watch_battery(
     }
 }
 
+/// Feeds the power draw of `reading` to the power model if the battery is
+/// discharging.
+fn record_discharge(power_model: &mut PowerModel, reading: &SysfsReading) {
+    if reading.status == ChargingStatus::Discharging {
+        power_model.update(reading.power_watts, Instant::now());
+    }
+}
+
 /// Read the latest battery stats from sysfs, update [`BATTERY_STATE`], and
 /// fire any low-battery alerts that have not yet been triggered this session.
 async fn update_battery_state(
@@ -119,9 +125,7 @@ async fn update_battery_state(
         return;
     };
 
-    if reading.status == ChargingStatus::Discharging {
-        power_model.update(reading.power_watts, Instant::now());
-    }
+    record_discharge(power_model, &reading);
 
     // while charging this is how long the battery would last if unplugged
     let discharging_time_remaining =
