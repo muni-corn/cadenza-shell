@@ -48,11 +48,14 @@ impl FactoryComponent for NotificationCard {
                 // Header with app info and close button
                 gtk4::Box {
                     add_css_class: "header",
+                    set_margin_top: 4,
 
                     // app icon, if there is one
                     #[name = "app_icon"]
                     gtk4::Image {
                         add_css_class: "app-icon",
+                        set_margin_start: 16,
+                        set_margin_end: 16,
                     },
 
                     // App name
@@ -70,6 +73,8 @@ impl FactoryComponent for NotificationCard {
                         add_css_class: "time",
                         set_hexpand: true,
                         set_halign: gtk4::Align::End,
+                        set_margin_end: 4,
+                        set_margin_start: 16,
                     },
 
                     // Close button
@@ -91,11 +96,18 @@ impl FactoryComponent for NotificationCard {
                 gtk4::Box {
                     add_css_class: "content",
                     set_hexpand: true,
+                    set_margin_all: 16,
+                    set_margin_top: 4,
 
                     // notification image, if there is one
                     #[name = "image"]
                     gtk4::Image {
+                        set_margin_end: 16,
                         set_valign: gtk4::Align::Start,
+                        set_width_request: 48,
+                        set_height_request: 48,
+                        set_pixel_size: 48,
+
                         add_css_class: if matches!(self.notification.image, Some(NotificationImage::Icon(_))) { "icon-image" } else { "image" },
                     },
 
@@ -107,6 +119,7 @@ impl FactoryComponent for NotificationCard {
                         gtk4::Label {
                             #[watch]
                             set_text: &self.notification.summary,
+
                             add_css_class: "summary",
                             set_wrap: true,
                             set_halign: gtk4::Align::Start,
@@ -115,6 +128,7 @@ impl FactoryComponent for NotificationCard {
                             set_ellipsize: gtk4::pango::EllipsizeMode::End,
                             set_max_width_chars: 1,
                             set_hexpand: true,
+                            set_margin_bottom: 4,
                         },
 
                         // body, rendered from the client's markup
@@ -146,6 +160,10 @@ impl FactoryComponent for NotificationCard {
                 #[name = "actions_box"]
                 gtk4::Box {
                     add_css_class: "actions",
+                    set_margin_all: 16,
+                    set_margin_top: 0,
+                    set_spacing: 16,
+
                     #[watch]
                     set_visible: self.button_actions().next().is_some(),
                 },

@@ -147,23 +147,12 @@ box.notification-card {
   }
 
   .header {
-    padding-top: 4px;
-
-    .app-icon {
-      margin: 0 16px;
-    }
-
     .app-name {
       font-weight: bold;
 
       &:first-child {
         margin-left: 16px;
       }
-    }
-
-    .time {
-      margin-right: 4px;
-      margin-left: 16px;
     }
 
     button {
@@ -175,21 +164,12 @@ box.notification-card {
     }
   }
 
-  separator {
-    margin: 0 16px;
-  }
-
   .content {
-    margin: 16px;
-    margin-top: 4px;
-
     .summary {
-      margin-bottom: 4px;
       font-weight: bold;
     }
 
     .icon-image {
-      margin-right: 16px;
       -gtk-icon-size: 48px;
     }
 
@@ -200,7 +180,6 @@ box.notification-card {
     .image {
       min-width: 48px;
       min-height: 48px;
-      margin-right: 16px;
       border-radius: 12px;
       background-position: center;
       background-size: cover;
@@ -208,20 +187,8 @@ box.notification-card {
   }
 
   .actions {
-    margin: 16px;
-    margin-top: 0;
-
     button {
-      margin: 0 8px;
       padding: 6px;
-
-      &:first-child {
-        margin-left: 0;
-      }
-
-      &:last-child {
-        margin-right: 0;
-      }
     }
   }
 }
