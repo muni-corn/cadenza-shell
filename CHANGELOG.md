@@ -1,5 +1,18 @@
 # Changelog
 
+## **v0.2.2**
+
+### Bug fixes
+
+- **notifications:** use correct margins on top and bottom
+- **battery:** only learn discharge power while unplugged
+- **notifications:** render notification cards in a vertical column
+- **notifications:** fully hide slid-out panel off screen
+- **changelog:** correct typos in changelog entries
+- **notifications:** stop action panel from stretching to bottom edge
+
+---
+
 ## **v0.2.1**
 
 ### Bug fixes
@@ -246,7 +259,7 @@
 - **charging:** add ChargingSession and ChargingPhase types
 - **charging:** add ChargeProfile struct with persistence
 - add ReadingRecord for more reliable csv tracking
-- add conversion utility functions to `BatteryCapacity`
+- add conversion utility functions to `BatteryCapcity`
 - **history:** give more info when history fails to save
 - **sysfs:** add time of reading to SysfsReading
 - **battery:** add serde support to ChargingStatus
@@ -559,7 +572,7 @@
 - **tray:** fix icons
 - **hyprland:** use connector name for monitors, not model
 - fix button styling for hyprland workspaces
-- **notifications:** fix notifications being replaced
+- **notifications:** fix notifcations being replaced
 - **tray:** update module with updated libraries
 - **bluetooth:** hide module properly when unavailable
 - fix crash when wifi is null, maybe
